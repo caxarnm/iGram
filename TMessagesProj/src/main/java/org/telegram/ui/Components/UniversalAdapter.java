@@ -291,7 +291,11 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         for (int i = 0; i < whiteSections.size(); ++i) {
             Section section = whiteSections.get(i);
             if (section.end < 0) continue;
-            listView.drawSectionBackground(canvas, section.start, section.end, getThemedColor(dialog ? Theme.key_dialogBackground : Theme.key_windowBackgroundWhite));
+            int sectionColor = getThemedColor(dialog ? Theme.key_dialogBackground : Theme.key_windowBackgroundWhite);
+            if (!dialog && sectionColor == 0xFF000000) {
+                sectionColor = 0xFF1C1C1E; // iGram: серые карточки на чёрном фоне, как на iOS
+            }
+            listView.drawSectionBackground(canvas, section.start, section.end, sectionColor);
         }
     }
 
