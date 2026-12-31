@@ -758,6 +758,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private Long statusDrawableGiftId;
     private Drawable logoDrawable;
+    // iGram
+    private static final int IGRAM_COMPOSE_ID = 7701;
+    private ActionBarMenuItem composeItem;
     private AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable statusDrawable;
     private AnimatedStatusView animatedStatusView;
     public RightSlidingDialogContainer rightSlidingDialogContainer;
@@ -3361,6 +3364,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         });
         fragmentSearchFieldWatcher.setDoNotCloseAfterFieldEmpty();
 
+        if (initialDialogsType == DIALOGS_TYPE_DEFAULT && hasMainTabs && folderId == 0 && communityId == 0) {
+            // iGram: кнопка «новое сообщение» в шапке, как на iOS
+            composeItem = menu.addItem(IGRAM_COMPOSE_ID, R.drawable.msg_edit);
+            composeItem.setContentDescription(LocaleController.getString(R.string.NewMessageTitle));
+        }
         if (initialDialogsType == DIALOGS_TYPE_DEFAULT) {
             optionsItem = menu.addItem(4, R.drawable.ic_ab_other);
             optionsItem.setContentDescription(LocaleController.getString(R.string.AccDescrMoreOptions));
@@ -3433,6 +3441,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 communityAvatarImage.setRoundRadius(dp(11));
                 communityAvatarImage.setForUserOrChat(community, communityAvatarDrawable);
                 actionBar.addView(communityAvatarImage, LayoutHelper.createFrame(32, 32, Gravity.BOTTOM | Gravity.LEFT, 58, 0, 0, 12f));
+            } else if (hasMainTabs) {
+                // iGram: как на iOS — «Чаты» по центру, в стеклянной таблетке, без логотипа
+                statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
+                statusDrawable.center = true;
+                actionBar.setTitle(getString(R.string.MainTabsChats), statusDrawable);
+                actionBar.setCenterTitleAndGlass(true);
+                updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);
             } else {
                 statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
                 statusDrawable.center = true;
@@ -3803,6 +3818,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
+                if (id == IGRAM_COMPOSE_ID) {
+                    if (MessagesController.getInstance(currentAccount).isFrozen()) {
+                        AccountFrozenAlert.show(currentAccount);
+                        return;
+                    }
+                    openWriteContacts();
+                    return;
+                }
                 if ((id == SearchViewPager.forwardItemId || id == SearchViewPager.gotoItemId || id == SearchViewPager.deleteItemId || id == SearchViewPager.speedItemId) && searchViewPager != null) {
                     searchViewPager.onActionBarItemClick(id);
                     return;
