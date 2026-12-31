@@ -119,7 +119,16 @@ public class Switch extends View implements Theme.Colorable {
             return;
         }
         progress = value;
+        if (checkAnimator == null) {
+            igJump = true; // iGram: без анимации — шарик сразу на месте
+        }
         invalidate();
+    }
+
+    @Override
+    public void setPressed(boolean pressed) {
+        super.setPressed(pressed);
+        invalidate(); // iGram: под пальцем шарик растёт
     }
 
     @Keep
@@ -381,6 +390,10 @@ public class Switch extends View implements Theme.Colorable {
         if (getVisibility() != VISIBLE) {
             return;
         }
+        if (IGRAM_GLASS && iconDrawable == null && drawIconType == 0) {
+            igramDraw(canvas);
+            return;
+        }
 
         int width = AndroidUtilities.dp(31);
         int thumb = AndroidUtilities.dp(20);
@@ -565,5 +578,197 @@ public class Switch extends View implements Theme.Colorable {
         info.setCheckable(true);
         info.setChecked(isChecked);
         //info.setContentDescription(isChecked ? LocaleController.getString(R.string.NotificationsOn) : LocaleController.getString(R.string.NotificationsOff));
+    }
+
+    // =====================================================================
+    // iGram: переключатель как в iOS 26. Числа и поведение из toggle.html
+    // (столбик «айфон»): дорожка 64×28, шарик 24 → 36 под пальцем,
+    // в 1.5 раза шире, чем выше, на ходу вытягивается, под пальцем стекло.
+    // =====================================================================
+    public static boolean IGRAM_GLASS = true;
+
+    private static final float IG_TRACK_W = 64, IG_TRACK_H = 28, IG_OFF = 24, IG_PRESSED = 36,
+        IG_WIDE = 1.5f, IG_WAY = 24, IG_STRETCH = 0.15f;
+
+    private static class IgSpring {
+        float x, to, speed, force, brake;
+
+        IgSpring(float value, float force, float soft) {
+            x = to = value;
+            tune(force, soft);
+        }
+
+        void tune(float force, float soft) {
+            this.force = force;
+            this.brake = 2f * soft * (float) Math.sqrt(force);
+        }
+
+        void step(float dt) {
+            speed += (to - x) * force * dt; // тянет к месту
+            x += speed * dt;                // двигает
+            speed -= speed * brake * dt;    // тормозит
+        }
+
+        void jump(float value) {
+            x = to = value;
+            speed = 0;
+        }
+
+        boolean settled() {
+            return Math.abs(to - x) + Math.abs(speed) / 60f < 0.002f;
+        }
+    }
+
+    private final IgSpring igGo = new IgSpring(0, 380, 0.8f);
+    private final IgSpring igSize = new IgSpring(IG_OFF, 700, 0.8f);
+    private final IgSpring igClear = new IgSpring(0, 500, 1f);
+    private final IgSpring igWave = new IgSpring(0, 330, 0.34f);
+    private boolean igJump = true;
+    private long igLastTime;
+
+    private Paint igTrackPaint, igBallPaint, igWhitePaint, igRimPaint, igTintPaint;
+    private final RectF igRect = new RectF();
+    private final RectF igRect2 = new RectF();
+    private final android.graphics.Path igPath = new android.graphics.Path();
+
+    private static int igMix(int c1, int c2, float t) {
+        t = Math.max(0, Math.min(1, t));
+        int a = (int) (Color.alpha(c1) + (Color.alpha(c2) - Color.alpha(c1)) * t);
+        int r = (int) (Color.red(c1) + (Color.red(c2) - Color.red(c1)) * t);
+        int g = (int) (Color.green(c1) + (Color.green(c2) - Color.green(c1)) * t);
+        int b = (int) (Color.blue(c1) + (Color.blue(c2) - Color.blue(c1)) * t);
+        return Color.argb(a, r, g, b);
+    }
+
+    private static int igAlpha(int color, float alpha) {
+        return Color.argb((int) (Color.alpha(color) * Math.max(0, Math.min(1, alpha))), Color.red(color), Color.green(color), Color.blue(color));
+    }
+
+    private boolean igHeld() {
+        if (isPressed()) {
+            return true;
+        }
+        return getParent() instanceof View && ((View) getParent()).isPressed();
+    }
+
+    private void igramDraw(Canvas canvas) {
+        if (igTrackPaint == null) {
+            igTrackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            igBallPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            igWhitePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            igRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            igRimPaint.setStyle(Paint.Style.STROKE);
+            igTintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            igTintPaint.setStyle(Paint.Style.STROKE);
+        }
+
+        // ---- пружины ----
+        final long now = android.os.SystemClock.uptimeMillis();
+        float dt = igLastTime == 0 ? 0.016f : (now - igLastTime) / 1000f;
+        dt = Math.max(0.001f, Math.min(0.05f, dt));
+        igLastTime = now;
+
+        final boolean held = igHeld();
+        if (igJump) {
+            igJump = false;
+            igGo.jump(progress);
+            igSize.jump(held ? IG_PRESSED : IG_OFF);
+            igClear.jump(0);
+            igWave.jump(0);
+        }
+        igGo.to = progress;
+        if (held) {
+            igSize.to = IG_PRESSED; // палец только коснулся — шарик уже растёт
+            igClear.to = 1;         // и становится стеклом
+        } else if (Math.abs(igGo.to - igGo.x) < 0.3f) {
+            igSize.to = IG_OFF;     // палец убрали, и шарик почти доехал
+            igClear.to = 0;
+        }
+        igWave.to = IG_STRETCH * Math.min(1.2f, Math.abs(igGo.speed) * IG_WAY / 230f);
+        for (int i = 0; i < 4; i++) {   // четыре маленьких шага, чтобы пружина не дрожала
+            final float h = dt / 4f;
+            igGo.step(h);
+            igSize.step(h);
+            igClear.step(h);
+            igWave.step(h);
+        }
+        final boolean busy = held || !(igGo.settled() && igSize.settled() && igClear.settled() && igWave.settled());
+
+        // ---- размеры ----
+        final float density = AndroidUtilities.density;
+        final float W = getMeasuredWidth(), H = getMeasuredHeight();
+        final float s = Math.min(W / (IG_TRACK_W * density), H / (IG_PRESSED * density)) * density;
+        final float trackW = IG_TRACK_W * s, trackH = IG_TRACK_H * s;
+        final float left = (W - trackW) / 2f, cy = H / 2f;
+        final float on = Math.max(0, Math.min(1, igGo.x));
+        final float clear = Math.max(0, Math.min(1, igClear.x));
+        final float e = igWave.x;
+
+        // ---- цвета: серая дорожка, к зелёной по ходу ----
+        final boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+        int grey = Theme.getColor(trackColorKey, resourcesProvider);
+        int green = Theme.getColor(trackCheckedColorKey, resourcesProvider);
+        if (trackColorKey == Theme.key_switchTrack || trackColorKey == Theme.key_switch2Track || trackColorKey == Theme.key_fill_RedNormal) {
+            grey = dark ? 0xFF39393D : 0xFFDCDCE1;
+        }
+        if (trackCheckedColorKey == Theme.key_switchTrackChecked || trackCheckedColorKey == Theme.key_switch2TrackChecked) {
+            green = dark ? 0xFF30D158 : 0xFF34C759;
+        }
+        final int tint = processColor(igMix(grey, green, on));
+        final int page = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+
+        // 1. дорожка
+        igRect.set(left, cy - trackH / 2f, left + trackW, cy + trackH / 2f);
+        igTrackPaint.setColor(tint);
+        canvas.drawRoundRect(igRect, trackH / 2f, trackH / 2f, igTrackPaint);
+
+        // 2. шарик: шире, чем выше; чем быстрее, тем длиннее
+        final float bh = igSize.x * s / (1 + e);
+        final float bw = igSize.x * IG_WIDE * s * (1 + e);
+        final float at = left + ((IG_TRACK_W - IG_WAY) / 2f + IG_WAY * igGo.x) * s;
+        igRect2.set(at - bw / 2f, cy - bh / 2f, at + bw / 2f, cy + bh / 2f);
+        final float r = bh / 2f;
+
+        igBallPaint.setColor(page);
+        igBallPaint.setShadowLayer(4 * density, 0, 2 * density, igAlpha(0xFF000000, 0.13f + 0.06f * clear));
+        canvas.drawRoundRect(igRect2, r, r, igBallPaint);
+
+        // 3. линза: внутри шарика та же дорожка, сжатая к его середине
+        if (clear > 0.01f) {
+            canvas.save();
+            igPath.reset();
+            igPath.addRoundRect(igRect2, r, r, android.graphics.Path.Direction.CW);
+            canvas.clipPath(igPath);
+            final float k = 0.8f;
+            igRect.set(at - (at - left) * k, cy - trackH * k / 2f, at + (left + trackW - at) * k, cy + trackH * k / 2f);
+            igTrackPaint.setColor(igAlpha(tint, clear));
+            canvas.drawRoundRect(igRect, trackH * k / 2f, trackH * k / 2f, igTrackPaint);
+            canvas.restore();
+        }
+
+        // 4. белая краска: пока она есть, стекла не видно
+        if (clear < 0.99f) {
+            igWhitePaint.setColor(igAlpha(0xFFFFFFFF, 1f - clear));
+            canvas.drawRoundRect(igRect2, r, r, igWhitePaint);
+        }
+
+        // 5. край стекла: сверху темнее, снизу светлее, по кругу цвет дорожки
+        if (clear > 0.01f) {
+            igRimPaint.setStrokeWidth(1.2f * density);
+            igRimPaint.setShader(new android.graphics.LinearGradient(0, igRect2.top, 0, igRect2.bottom,
+                igAlpha(0xFF002814, 0.5f * clear), igAlpha(0xFFFFFFFF, 0.6f * clear), android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(igRect2, r, r, igRimPaint);
+            igTintPaint.setStrokeWidth(1.8f * density);
+            igTintPaint.setColor(igAlpha(tint, clear));
+            final float in = 1.6f * density;
+            igRect.set(igRect2.left + in, igRect2.top + in, igRect2.right - in, igRect2.bottom - in);
+            canvas.drawRoundRect(igRect, r - in, r - in, igTintPaint);
+        }
+
+        if (busy) {
+            postInvalidateOnAnimation();
+        } else {
+            igLastTime = 0;
+        }
     }
 }
