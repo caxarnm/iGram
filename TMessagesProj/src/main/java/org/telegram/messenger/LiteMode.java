@@ -275,6 +275,9 @@ public class LiteMode {
             batteryDefaultValue = BATTERY_MEDIUM;
         }
 
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            defaultValue |= FLAG_LIQUID_GLASS; // iGram: жидкое стекло включено сразу, как на iOS
+        }
         final SharedPreferences preferences = MessagesController.getGlobalMainSettings();
         if (!preferences.contains("lite_mode6")) {
             if (preferences.contains("lite_mode5")) {
