@@ -4682,14 +4682,30 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         });
         searchTabsAndFiltersLayout.addView(filtersView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP));
 
-        floatingButtonStories = new FragmentFloatingButton(context, resourceProvider, true);
+        // iGram: на iOS круглых кнопок внизу нет — карандаш стоит в шапке
+        final boolean igramHideFab = hasMainTabs && initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect;
+        floatingButtonStories = new FragmentFloatingButton(context, resourceProvider, true) {
+            @Override
+            public void setVisibility(int visibility) {
+                super.setVisibility(igramHideFab ? View.GONE : visibility);
+            }
+        };
         floatingButtonStories.setContentDescription(getString(R.string.StoryPrivacyButtonPost));
         floatingButtonStories.setImageResource(R.drawable.outline_fab_story_24);
         floatingButtonStories.setOnClickListener(v -> openStoriesRecorder());
         contentView.addView(floatingButtonStories, FragmentFloatingButton.createSubButtonLayoutParams());
 
-        floatingButton3 = new FragmentFloatingButton(context, resourceProvider);
+        floatingButton3 = new FragmentFloatingButton(context, resourceProvider) {
+            @Override
+            public void setVisibility(int visibility) {
+                super.setVisibility(igramHideFab ? View.GONE : visibility);
+            }
+        };
         contentView.addView(floatingButton3, FragmentFloatingButton.createDefaultLayoutParams());
+        if (igramHideFab) {
+            floatingButtonStories.setVisibility(View.GONE);
+            floatingButton3.setVisibility(View.GONE);
+        }
         floatingButton3.setOnClickListener(v -> {
             if (parentLayout != null && parentLayout.isInPreviewMode()) {
                 finishPreviewFragment();

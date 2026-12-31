@@ -635,6 +635,10 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
                 LocaleController.formatPluralString("Stories", totalCount);
         }
 
+        // iGram: как на iOS — вместо логотипа и «N историй» всегда «Чаты»
+        if (type != TYPE_ARCHIVE && (uploadingString == null || currentTitle != uploadingString)) {
+            currentTitle = LocaleController.getString(R.string.MainTabsChats);
+        }
         if (!hasOverlayText) {
             titleView.setText(currentTitle, animated && !LocaleController.isRTL);
         }

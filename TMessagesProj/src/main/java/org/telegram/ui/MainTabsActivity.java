@@ -101,14 +101,16 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
      * The first two pages follow the news_feed app config: News, Chats when it lets this user have News; Chats, Contacts
      * when it doesn't. The app starts at Chats either way ({@link #getStartPosition}).
      */
+    // iGram: вкладки как на iOS — Контакты, Звонки, Чаты, Настройки (без Новостей и Профиля)
     private int positionChats() {
-        return newsTabShown ? 1 : 0;
+        return 2;
     }
     private int positionNewsOrContacts() {
-        return newsTabShown ? 0 : 1;
+        return 0;
     }
-    /** Settings, or Calls when the user asked for that tab; with News there is no Calls tab. */
-    private static final int POSITION_CALLS_OR_SETTINGS = 2;
+    /** iGram: здесь всегда Звонки. */
+    private static final int POSITION_CALLS_OR_SETTINGS = 1;
+    /** iGram: на месте Профиля — Настройки. */
     private static final int POSITION_PROFILE = 3;
 
     private static final int INDEX_CHATS = 0;
@@ -119,16 +121,16 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private static final int INDEX_PROFILE = 5;
 
     /** The tabs left to right: News before Chats, Contacts after it (only one of the two is shown). */
-    private static final int[] TABS_ORDER = {INDEX_NEWS, INDEX_CHATS, INDEX_CONTACTS, INDEX_SETTINGS, INDEX_CALLS, INDEX_PROFILE};
+    private static final int[] TABS_ORDER = {INDEX_CONTACTS, INDEX_CALLS, INDEX_CHATS, INDEX_SETTINGS, INDEX_NEWS, INDEX_PROFILE};
 
     private int indexToPosition(int index) {
         switch (index) {
             case INDEX_CHATS: return positionChats();
             case INDEX_NEWS:
             case INDEX_CONTACTS: return positionNewsOrContacts();
-            case INDEX_SETTINGS:
             case INDEX_CALLS: return POSITION_CALLS_OR_SETTINGS;
-            default: return POSITION_PROFILE;
+            case INDEX_SETTINGS: return POSITION_PROFILE;
+            default: return -1; // iGram: Профиль спрятан
         }
     }
 
@@ -168,8 +170,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         iBlur3SourceColor = new GlassSourceColor();
 
         // the pages are made by these two, and checkOptionalTabs() keeps them, the tabs and the pages together
-        newsTabShown = getMessagesController().newsFeedAllowed();
-        callsTabShown = getMessagesController().callsTabShown();
+        newsTabShown = false; // iGram: Новостей нет, как на iOS
+        callsTabShown = true; // iGram: Звонки всегда есть
 
         Bulletin.Delegate delegate = new Bulletin.Delegate() {
             @Override
@@ -894,7 +896,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             args.putBoolean("hasMainTabs", true);
             return new ContactsActivity(args);
         } else if (position == POSITION_CALLS_OR_SETTINGS) {
-            if (callsTabShown) {
+            if (true) { // iGram: всегда Звонки
                 Bundle args = new Bundle();
                 args.putBoolean("needFinishFragment", false);
                 args.putBoolean("hasMainTabs", true);
@@ -910,6 +912,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             dialogsActivity.setMainTabsActivityController(new MainTabsActivityControllerImpl());
             return dialogsActivity;
         } else if (position == POSITION_PROFILE) {
+            if (true) { // iGram: Настройки вместо Профиля
+                Bundle settingsArgs = new Bundle();
+                settingsArgs.putBoolean("hasMainTabs", true);
+                return new SettingsActivity(settingsArgs);
+            }
             Bundle args = new Bundle();
             args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
             args.putBoolean("my_profile", true);
@@ -1097,8 +1104,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     /** News or Contacts, Calls or Settings: the tabs and their pages follow the news_feed app config and the user's Calls tab setting. */
     private void checkOptionalTabs() {
-        final boolean news = getMessagesController().newsFeedAllowed();
-        final boolean calls = getMessagesController().callsTabShown();
+        final boolean news = false; // iGram
+        final boolean calls = true; // iGram
         final boolean newsChanged = news != newsTabShown, callsChanged = calls != callsTabShown;
         if (!newsChanged && !callsChanged) {
             return;
@@ -1171,10 +1178,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     private void checkUi_optionalTabsVisible(boolean animated) {
         if (tabsView != null) {
-            tabsView.setViewVisible(tabs[INDEX_NEWS], newsTabShown, animated);
-            tabsView.setViewVisible(tabs[INDEX_CONTACTS], !newsTabShown, animated);
-            tabsView.setViewVisible(tabs[INDEX_SETTINGS], !callsTabShown, animated);
-            tabsView.setViewVisible(tabs[INDEX_CALLS], callsTabShown, animated);
+            // iGram: Контакты, Звонки, Чаты, Настройки
+            tabsView.setViewVisible(tabs[INDEX_NEWS], false, animated);
+            tabsView.setViewVisible(tabs[INDEX_CONTACTS], true, animated);
+            tabsView.setViewVisible(tabs[INDEX_SETTINGS], true, animated);
+            tabsView.setViewVisible(tabs[INDEX_CALLS], true, animated);
+            tabsView.setViewVisible(tabs[INDEX_PROFILE], false, animated);
         }
     }
 
@@ -1235,7 +1244,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
 
         final float animatedPosition = viewPager.getPositionAnimated();
-        final float isProfile = 1f - MathUtils.clamp(Math.abs(POSITION_PROFILE - animatedPosition), 0, 1);
+        final float isProfile = 0f; // iGram: на месте Профиля теперь Настройки
         final float hide = 1f - AndroidUtilities.getNavigationBarThirdButtonsFactor(0, 1f, navigationBarHeight);
         float alpha = (1f - isProfile * hide) * animatorTabsVisible.getFloatValue();
         if (tabletLayout) {
