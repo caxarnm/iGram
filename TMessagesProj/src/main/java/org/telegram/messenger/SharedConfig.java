@@ -651,8 +651,8 @@ public class SharedConfig {
             sortFilesByName = preferences.getBoolean("sortFilesByName", false);
             noSoundHintShowed = preferences.getBoolean("noSoundHintShowed", false);
             directShareHash = preferences.getString("directShareHash2", null);
-            useThreeLinesLayout = preferences.getBoolean("useThreeLinesLayout", false);
-            archiveHidden = preferences.getBoolean("archiveHidden", false);
+            useThreeLinesLayout = preferences.getBoolean("useThreeLinesLayout", true); // iGram: превью в две строки, как на iOS
+            archiveHidden = preferences.getBoolean("archiveHidden", true); // iGram: архив прячется, тянешь вниз — появляется, как на iOS
             distanceSystemType = preferences.getInt("distanceSystemType", 0);
             keepMedia = preferences.getInt("keep_media", CacheByChatsController.KEEP_MEDIA_ONE_MONTH);
             debugWebView = preferences.getBoolean("debugWebView", false);

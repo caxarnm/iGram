@@ -3447,6 +3447,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 statusDrawable.center = true;
                 actionBar.setTitle(getString(R.string.MainTabsChats), statusDrawable);
                 actionBar.setCenterTitleAndGlass(true);
+                // iGram: стеклянные круглые кнопки в шапке, как на iOS 26 (тот же механизм, что в чате)
+                actionBar.setupGlass(iBlur3FactoryLiquidGlass, BlurredBackgroundProviderImpl.topPanel(resourceProvider));
                 updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);
             } else {
                 statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));

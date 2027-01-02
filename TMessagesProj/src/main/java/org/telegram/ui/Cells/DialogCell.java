@@ -2337,7 +2337,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             final TextPaint tp = getTimeTextPaint();
             timeWidth = (int) Math.ceil(tp.measureText(timeString));
             timeLayout = new StaticLayout(timeString, tp, timeWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
-            timeWidth += dp(getIsPinned() ? 24 : 0);
+            // iGram: у закреплённого чата время без серой таблетки, как на iOS
             if (!LocaleController.isRTL) {
                 timeLeft = getMeasuredWidth() - dp(15) - timeWidth;
             } else {
@@ -2702,6 +2702,17 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         } else {
             drawCount = false;
             drawMention = false;
+            if (getIsPinned() && currentDialogFolderId == 0) {
+                // iGram: булавка справа внизу, как на iOS, — освобождаем ей место
+                int w = dp(24);
+                messageWidth -= w;
+                if (LocaleController.isRTL) {
+                    messageLeft += w;
+                    typingLeft += w;
+                    buttonLeft += w;
+                    messageNameLeft += w;
+                }
+            }
         }
 
         drawGramTransfer = !drawError && customDialog == null && !isFolderCell() && !isForumCell() && !isDialogFolder()
@@ -4240,7 +4251,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 canvas.translate(timeLeft, timeTop);
 
                 final TextPaint timeTextPaint = getTimeTextPaint();
-                if (getIsPinned()) {
+                if (false && getIsPinned()) { // iGram: таблетку с булавкой у времени не рисуем
                     canvas.translate(dp(20), 0);
 
                     final float y = timeLayout.getHeight() / 2f - dp(17 / 2f);
@@ -4622,6 +4633,13 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 scamDrawable.draw(canvas);
             }
 
+            if (getIsPinned() && currentDialogFolderId == 0 && !drawCount && !drawMention && !drawError && reorderIconProgress < 1f) {
+                // iGram: булавка справа внизу, как на iOS
+                Theme.dialogs_pinnedDrawable.setAlpha((int) ((1f - reorderIconProgress) * 255));
+                setDrawableBounds(Theme.dialogs_pinnedDrawable, pinLeft, pinTop);
+                Theme.dialogs_pinnedDrawable.draw(canvas);
+                Theme.dialogs_pinnedDrawable.setAlpha(255);
+            }
             if (drawReorder || reorderIconProgress != 0) {
                 if (!LocaleController.isRTL) {
                     final Paint reorderGradientPaint = getPaintReorderGradient();
