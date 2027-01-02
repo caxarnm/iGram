@@ -61,6 +61,9 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
 import androidx.core.graphics.ColorUtils;
+import org.telegram.ui.Components.IgDrops;
+import android.view.animation.PathInterpolator;
+import android.view.animation.AccelerateInterpolator;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -263,6 +266,33 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
     private boolean verticalButtons;
     private boolean twoRowsButtonsWhenNeeded;
     private boolean buttonsInTwoRows;
+    /** iGram: кнопки-капсулы в ряд, которые сливаются (drops.html), или столбиком (modal.html). */
+    private boolean igAppleRow, igAppleCol;
+    private IgDrops.Layer igLayer;
+
+    private boolean igCompact() {
+        return progressViewStyle == ALERT_TYPE_MESSAGE && customView == null && items == null;
+    }
+
+    private int igButtonFill() {
+        final int bg = backgroundColor | 0xFF000000;
+        final boolean dark = AndroidUtilities.computePerceivedBrightness(bg) < .721f;
+        return ColorUtils.blendARGB(bg, dark ? Color.WHITE : Color.BLACK, dark ? .14f : .08f);
+    }
+
+    private Drawable igButtonBackground(int color) {
+        if (igAppleRow) return null; // цвет капсул рисует слой капель под кнопками
+        if (igAppleCol) return Theme.createSimpleSelectorRoundRectDrawable(dp(22), igButtonFill(), ColorUtils.blendARGB(igButtonFill(), color, .18f));
+        return Theme.getRoundRectSelectorDrawable(dp(20), color);
+    }
+
+    private static View[] igRowOrder(ViewGroup g) {
+        final View[] all = {g.findViewWithTag(Dialog.BUTTON_NEUTRAL), g.findViewWithTag(BUTTON_NEGATIVE_2), g.findViewWithTag(Dialog.BUTTON_NEGATIVE), g.findViewWithTag(Dialog.BUTTON_POSITIVE)};
+        final ArrayList<View> list = new ArrayList<>();
+        for (View v : all) if (v != null && v.getVisibility() != View.GONE) list.add(v);
+        if (LocaleController.isRTL) java.util.Collections.reverse(list);
+        return list.toArray(new View[0]);
+    }
 
     private Runnable dismissRunnable = this::dismiss;
     private Runnable showRunnable = () -> {
@@ -578,7 +608,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                                 maxWidth = dp(496);
                             }
                         } else {
-                            maxWidth = dp(356);
+                            maxWidth = igCompact() ? dp(300) : dp(356);
                         }
 
                         final int dialogWidth = Math.min(maxWidth, calculatedWidth) + backgroundPaddings.left + backgroundPaddings.right;
@@ -691,7 +721,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                             (getHeight() + h) / 2f
                     );
                 } else {
-                    r = dp(20);
+                    r = dp(igCompact() ? 36 : 28);
                     AndroidUtilities.rectTmp.set(getPaddingLeft(), getPaddingTop(), getMeasuredWidth() - getPaddingRight(), getMeasuredHeight() - getPaddingBottom());
                 }
 
@@ -751,7 +781,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 maxWidth = dp(496);
             }
         } else {
-            maxWidth = dp(356);
+            maxWidth = igCompact() ? dp(300) : dp(356);
         }
         return Math.min(maxWidth, calculatedWidth) + backgroundPaddings.left + backgroundPaddings.right;
     }
@@ -871,7 +901,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 containerView.setPadding(0, 0, 0, 0);
                 containerView.setBackground(shadowDrawable);
 
-                containerView.setOutlineProvider(ViewOutlineProviderImpl.boundsWithPaddingRoundRect(dp(8), dp(20)));
+                containerView.setOutlineProvider(ViewOutlineProviderImpl.boundsWithPaddingRoundRect(dp(8), dp(igCompact() ? 36 : 28)));
                 containerView.setClipToOutline(true);
 
                 drawBackground = false;
@@ -1121,6 +1151,30 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     }
                 }
             }
+            // iGram: кнопки-капсулы, как в окне Apple (modal.html); в ряд — только если надписи влезают
+            igAppleRow = igAppleCol = false;
+            if (progressViewStyle == ALERT_TYPE_MESSAGE && bottomView == null && !buttonsInTwoRows) {
+                if (!verticalButtons) {
+                    final int n = (positiveButtonText != null ? 1 : 0) + (negativeButtonText != null ? 1 : 0) + (negative2ButtonText != null ? 1 : 0) + (neutralButtonText != null ? 1 : 0);
+                    final TextPaint igPaint = new TextPaint();
+                    igPaint.setTextSize(dp(16));
+                    igPaint.setTypeface(AndroidUtilities.bold());
+                    final int inner = getDialogWidth() - backgroundPaddings.left - backgroundPaddings.right - dp(28);
+                    final int each = n > 0 ? (inner - dp(14) * (n - 1)) / n : inner;
+                    boolean fits = n > 0 && n <= 3;
+                    for (CharSequence t : new CharSequence[]{positiveButtonText, negativeButtonText, negative2ButtonText, neutralButtonText}) {
+                        if (t != null && igPaint.measureText(t, 0, t.length()) + dp(24) > each) fits = false;
+                    }
+                    if (fits) {
+                        igAppleRow = true;
+                    } else {
+                        verticalButtons = true;
+                    }
+                }
+                if (verticalButtons) {
+                    igAppleCol = true;
+                }
+            }
             if (verticalButtons) {
                 LinearLayout linearLayout = new LinearLayout(getContext());
                 linearLayout.setOrientation(LinearLayout.VERTICAL);
@@ -1129,6 +1183,18 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 buttonsLayout = new FrameLayout(getContext()) {
                     @Override
                     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                        if (igAppleRow) {
+                            final View[] row = igRowOrder(this);
+                            final int w = right - left;
+                            final int each = row.length > 0 ? (w - getPaddingLeft() - getPaddingRight() - dp(14) * (row.length - 1)) / row.length : 0;
+                            int x = getPaddingLeft();
+                            for (View v : row) {
+                                v.layout(x, getPaddingTop(), x + each, getPaddingTop() + dp(44));
+                                x += each + dp(14);
+                            }
+                            if (igLayer != null) igLayer.layout(0, 0, w, bottom - top);
+                            return;
+                        }
                         int count = getChildCount();
                         View positiveButton = null;
                         int width = right - left;
@@ -1213,6 +1279,20 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
 
                     @Override
                     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                        if (igAppleRow) {
+                            final int w = MeasureSpec.getSize(widthMeasureSpec);
+                            final int h = dp(44) + getPaddingTop() + getPaddingBottom();
+                            final View[] row = igRowOrder(this);
+                            final int each = row.length > 0 ? (w - getPaddingLeft() - getPaddingRight() - dp(14) * (row.length - 1)) / row.length : 0;
+                            for (View v : row) {
+                                v.measure(MeasureSpec.makeMeasureSpec(Math.max(0, each), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(44), MeasureSpec.EXACTLY));
+                            }
+                            if (igLayer != null) {
+                                igLayer.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY));
+                            }
+                            setMeasuredDimension(w, h);
+                            return;
+                        }
                         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
 
                         int totalWidth = 0;
@@ -1263,8 +1343,18 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             } else {
                 buttonsLayout.setPadding(dp(8), dp(8), dp(8), dp(8));
             }
+            if (igAppleRow || igAppleCol) {
+                buttonsLayout.setPadding(dp(14), dp(6), dp(14), dp(14));
+                buttonsLayout.setClipToPadding(false);
+                buttonsLayout.setClipChildren(false);
+            }
             containerView.addView(buttonsLayout, LayoutHelper.createLinear(
-                LayoutHelper.MATCH_PARENT, buttonsInTwoRows ? 96 : 52));
+                LayoutHelper.MATCH_PARENT, buttonsInTwoRows ? 96 : igAppleRow ? 64 : 52));
+            if (igAppleRow) {
+                igLayer = new IgDrops.Layer(getContext());
+                igLayer.setLook(igButtonFill(), 0);
+                buttonsLayout.addView(igLayer, 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            }
             if (topAnimationIsNew) {
                 buttonsLayout.setTranslationY(-dp(8));
             }
@@ -1280,7 +1370,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     @Override
                     public void setTextColor(int color) {
                         super.setTextColor(color);
-                        setBackground(Theme.getRoundRectSelectorDrawable(dp(20), color));
+                        setBackground(igButtonBackground(color));
                     }
                 };
                 textView.setMinWidth(dp(64));
@@ -1290,7 +1380,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 textView.setGravity(Gravity.CENTER);
                 textView.setTypeface(AndroidUtilities.bold());
                 textView.setText(positiveButtonText);
-                textView.setBackground(Theme.getRoundRectSelectorDrawable(dp(20), getThemedColor(dialogButtonColorKey)));
+                textView.setBackground(igButtonBackground(getThemedColor(dialogButtonColorKey)));
                 textView.setPadding(dp(12), 0, dp(12), 0);
                 if (verticalButtons) {
                     buttonsLayout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, Gravity.FILL_HORIZONTAL));
@@ -1319,7 +1409,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     @Override
                     public void setTextColor(int color) {
                         super.setTextColor(color);
-                        setBackground(Theme.getRoundRectSelectorDrawable(dp(20), color));
+                        setBackground(igButtonBackground(color));
                     }
                 };
                 textView.setMinWidth(dp(64));
@@ -1331,7 +1421,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 textView.setEllipsize(TextUtils.TruncateAt.END);
                 textView.setSingleLine(true);
                 textView.setText(negativeButtonText.toString());
-                textView.setBackground(Theme.getRoundRectSelectorDrawable(dp(20), getThemedColor(dialogButtonColorKey)));
+                textView.setBackground(igButtonBackground(getThemedColor(dialogButtonColorKey)));
                 textView.setPadding(dp(12), 0, dp(12), 0);
                 if (verticalButtons) {
                     buttonsLayout.addView(textView, 0, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, Gravity.FILL_HORIZONTAL));
@@ -1360,7 +1450,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     @Override
                     public void setTextColor(int color) {
                         super.setTextColor(color);
-                        setBackground(Theme.getRoundRectSelectorDrawable(dp(20), color));
+                        setBackground(igButtonBackground(color));
                     }
                 };
                 textView.setMinWidth(dp(64));
@@ -1372,7 +1462,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 textView.setEllipsize(TextUtils.TruncateAt.END);
                 textView.setSingleLine(true);
                 textView.setText(neutralButtonText.toString());
-                textView.setBackground(Theme.getRoundRectSelectorDrawable(dp(20), getThemedColor(dialogButtonColorKey)));
+                textView.setBackground(igButtonBackground(getThemedColor(dialogButtonColorKey)));
                 textView.setPadding(dp(12), 0, dp(12), 0);
                 if (verticalButtons) {
                     buttonsLayout.addView(textView, 1, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, Gravity.FILL_HORIZONTAL));
@@ -1401,7 +1491,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     @Override
                     public void setTextColor(int color) {
                         super.setTextColor(color);
-                        setBackgroundDrawable(Theme.getRoundRectSelectorDrawable(dp(20), color));
+                        setBackground(igButtonBackground(color));
                     }
                 };
                 textView.setMinWidth(dp(64));
@@ -1413,7 +1503,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 textView.setEllipsize(TextUtils.TruncateAt.END);
                 textView.setSingleLine(true);
                 textView.setText(negative2ButtonText.toString());
-                textView.setBackground(Theme.getRoundRectSelectorDrawable(dp(20), getThemedColor(dialogButtonColorKey)));
+                textView.setBackground(igButtonBackground(getThemedColor(dialogButtonColorKey)));
                 textView.setPadding(dp(12), 0, dp(12), 0);
                 if (verticalButtons) {
                     buttonsLayout.addView(textView, 0, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, Gravity.FILL_HORIZONTAL));
@@ -1433,7 +1523,18 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
 
             if (verticalButtons) {
                 for (int i = 1; i < buttonsLayout.getChildCount(); i++) {
-                    ((ViewGroup.MarginLayoutParams) buttonsLayout.getChildAt(i).getLayoutParams()).topMargin = dp(6);
+                    ((ViewGroup.MarginLayoutParams) buttonsLayout.getChildAt(i).getLayoutParams()).topMargin = dp(igAppleCol ? 8 : 6);
+                }
+                if (igAppleCol) {
+                    for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
+                        buttonsLayout.getChildAt(i).getLayoutParams().height = dp(44);
+                    }
+                }
+            }
+            if (igAppleRow && igLayer != null) {
+                // капли: потяни «Отмена» к «Удалить» — между ними вырастет перемычка
+                for (View v : igRowOrder(buttonsLayout)) {
+                    igLayer.add(v);
                 }
             }
         }
@@ -1456,7 +1557,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 if (progressViewStyle == ALERT_TYPE_MESSAGE) {
                     blurredNativeBackground = true;
                     window.setBackgroundBlurRadius(50);
-                    float rad = dp(12);
+                    float rad = dp(igCompact() ? 36 : 28);
                     ShapeDrawable shapeDrawable = new ShapeDrawable(new RoundRectShape(new float[]{rad, rad, rad, rad, rad, rad, rad, rad}, null, null));
                     shapeDrawable.getPaint().setColor(ColorUtils.setAlphaComponent(backgroundColor, (int) (blurAlpha * 255)));
                     window.setBackgroundDrawable(shapeDrawable);
@@ -1787,6 +1888,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
 
     /** The scale of the system's dialog animations, for config_activityDefaultDur; their alpha for config_activityShortDur. */
     private static final float WINDOW_ANIMATION_SCALE = 0.9f;
+    /** iGram, modal.html: появляется с 1.05 за 250 мс, исчезает до 0.95 за 100 мс. */
+    private static final float IG_ENTER_SCALE = 1.05f, IG_EXIT_SCALE = 0.95f;
     private static final long WINDOW_ANIMATION_SCALE_DURATION = 220;
     private static final long WINDOW_ANIMATION_ALPHA_DURATION = 150;
     /** The stars balance is small: at the card's scale its change would hardly be seen. */
@@ -1876,8 +1979,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             cancel();
             if (!fromExit) {
                 if (scalesCard()) {
-                    containerView.setScaleX(WINDOW_ANIMATION_SCALE);
-                    containerView.setScaleY(WINDOW_ANIMATION_SCALE);
+                    containerView.setScaleX(IG_ENTER_SCALE);
+                    containerView.setScaleY(IG_ENTER_SCALE);
                 }
                 final View extra = getScaledExtra();
                 if (extra != null) {
@@ -1941,7 +2044,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 exitKeyboardHidden = true;
                 finishExitIfDone();
             }));
-            final AnimatorSet a = animator = createAnimator(WINDOW_ANIMATION_SCALE, 0f, createExitDim());
+            final AnimatorSet a = animator = createAnimator(IG_EXIT_SCALE, 0f, createExitDim());
             a.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
@@ -2019,7 +2122,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             }
             final View fadeView = getFadeView();
             final ObjectAnimator alphaAnimator = ObjectAnimator.ofFloat(fadeView, View.ALPHA, fadeView.getAlpha(), alpha);
-            alphaAnimator.setDuration(WINDOW_ANIMATION_ALPHA_DURATION).setInterpolator(new DecelerateInterpolator(1.5f));
+            alphaAnimator.setDuration(alpha == 0f ? 100 : WINDOW_ANIMATION_ALPHA_DURATION).setInterpolator(new DecelerateInterpolator(1.5f));
             animators.add(alphaAnimator);
             if (dim != null) {
                 animators.add(dim);
@@ -2030,11 +2133,13 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         }
 
         private void addScaleAnimators(ArrayList<Animator> animators, View view, float scale) {
-            final Interpolator scaleInterpolator = new DecelerateInterpolator(2.5f);
+            final boolean enter = scale >= 1f;
+            final Interpolator scaleInterpolator = enter ? new PathInterpolator(.25f, .46f, .45f, .94f) : new AccelerateInterpolator();
+            final long duration = enter ? 250 : 100;
             final ObjectAnimator scaleX = ObjectAnimator.ofFloat(view, View.SCALE_X, view.getScaleX(), scale);
             final ObjectAnimator scaleY = ObjectAnimator.ofFloat(view, View.SCALE_Y, view.getScaleY(), scale);
-            scaleX.setDuration(WINDOW_ANIMATION_SCALE_DURATION).setInterpolator(scaleInterpolator);
-            scaleY.setDuration(WINDOW_ANIMATION_SCALE_DURATION).setInterpolator(scaleInterpolator);
+            scaleX.setDuration(duration).setInterpolator(scaleInterpolator);
+            scaleY.setDuration(duration).setInterpolator(scaleInterpolator);
             animators.add(scaleX);
             animators.add(scaleY);
         }

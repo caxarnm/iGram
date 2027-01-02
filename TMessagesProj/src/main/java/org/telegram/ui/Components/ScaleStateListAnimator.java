@@ -16,6 +16,15 @@ public class ScaleStateListAnimator {
         if (view == null) {
             return;
         }
+        // iGram: как на айфоне (drops.html) — кнопка под пальцем растёт на 17 точек и отпружинивает
+        view.setStateListAnimator(IgDrops.pressAnimator(view));
+    }
+
+    /** Старое поведение Telegram: кнопка сжимается. */
+    public static void applyShrink(View view, float scale, float tension) {
+        if (view == null) {
+            return;
+        }
 
         AnimatorSet pressedAnimator = new AnimatorSet();
         pressedAnimator.playTogether(

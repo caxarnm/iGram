@@ -167,6 +167,10 @@ public class ActionBarPopupWindow extends PopupWindow {
             }
             if (backgroundDrawable != null) {
                 backgroundDrawable.getPadding(bgPaddings);
+                if (resId == R.drawable.popup_fixed_alert2 || resId == R.drawable.popup_fixed_alert3) {
+                    // iGram: меню скруглено, как в menu.html
+                    backgroundDrawable = new org.telegram.ui.Components.IgDrops.PopupBackground(bgPaddings, dp(22));
+                }
                 ThemeBind.backgroundColor(this, Theme.key_actionBarDefaultSubmenuBackground, resourcesProvider);
             }
 
@@ -1026,6 +1030,19 @@ public class ActionBarPopupWindow extends PopupWindow {
                     ObjectAnimator.ofFloat(content, "backScaleY", 0.0f, finalScaleY),
                     ObjectAnimator.ofInt(content, "backAlpha", 0, 255));
             windowAnimatorSet.setDuration(150 + 16 * visibleCount);
+            // iGram: меню вырастает из кнопки с пружиной (menu.html: скорость 22, упругость 0.8)
+            if (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                if (content.shownFromBottom) {
+                    content.setPivotY(content.getMeasuredHeight());
+                }
+                final AnimatorSet igSpring = new AnimatorSet();
+                igSpring.playTogether(
+                    ObjectAnimator.ofFloat(content, View.SCALE_X, .72f, 1f),
+                    ObjectAnimator.ofFloat(content, View.SCALE_Y, .72f, 1f));
+                igSpring.setDuration(480);
+                igSpring.setInterpolator(new org.telegram.ui.Components.IgDrops.SpringInterpolator(22f, .8f, .48f));
+                igSpring.start();
+            }
             windowAnimatorSet.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
