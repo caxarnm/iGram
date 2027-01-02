@@ -1322,7 +1322,8 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             titleView.setText(currentTitle, !LocaleController.isRTL);
         }
 
-        animatorHasTitleText.setValue(hasOverlayText, true);
+        // iGram: иначе вместо «Чаты» снова выезжает картинка «Telegram»
+        animatorHasTitleText.setValue(hasOverlayText || (type != TYPE_ARCHIVE && !TextUtils.isEmpty(currentTitle)), true);
         if (hasEllipsizedText) {
             ellipsizeSpanAnimator.addView(titleView);
         } else {
